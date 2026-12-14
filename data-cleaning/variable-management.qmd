@@ -31,7 +31,7 @@ license:
 ## Key Takeaways
 
 - Coding best practices for data cleaning, such as recoding missing values and
-  converting date formats, minimize manual errors and enhances efficiency.
+  converting date formats, minimize manual errors and enhance efficiency.
 - Proper handling of missing values, categorical variables, and date variables
   is crucial for ensuring data quality and consistency in survey data analysis.
 - Logic tests and defensive programming techniques help identify and address
@@ -101,13 +101,18 @@ foreach var in `r(varlist)' {
 }
 ```
 
-For numeric variables, this can be done in one line using recode. For example,
-imagine all -99 values should be missing values:
+For numeric variables, `recode` can replace missing value codes across all
+variables in one line. Recode to extended missing values (described below), not
+to a plain `.`, so the reason for each missing value is kept:
 
 ```stata
-*Recode -99 to missing for all values
-recode * (-99=.)
+*Recode IPA standard missing codes in all numeric variables
+quietly ds, has(type numeric)
+recode `r(varlist)' (-999 = .d) (-888 = .r) (-777 = .n) (-666 = .o)
 ```
+
+See [Missing Value Codes](/data-cleaning/missing-value-codes.qmd) for the IPA
+standard codes and their equivalents in Stata, R, and Python.
 
 ### Extended missing values in Stata
 
@@ -116,91 +121,53 @@ missing values are considered to be greater in value than all other numbers and
 themselves have an order of magnitude. The magnitude of missing values increases
 across the alphabet, with the standard missing value `.` coming before `.a`: `.`
 < `.a` < `.b` < `.c` < ... < `.z` The `.a`, `.b`, etc. are called "extended
-missing values." . Note that extended missing values cannot be stored in string
+missing values." Note that extended missing values cannot be stored in string
 variables. Instead, all string variables with a missing value are shown as `""`
 (called "blank").
 
 Ensure extended missing values consistently represent missing values in your
 data. For instance, if -99 and -999 refer to "don't know" in two different waves
 of the survey, they should be standardized. In that case, you will want to
-replace all -99 and -999 values with `.d`. It can be helpful to use the recode
-command to efficiently replace those values. The following standards for
-extended missing values are recommended:
+replace all -99 and -999 values with `.d`. The IPA standard codes and their
+extended missing values are:
 
-  | Type of Missing     | Extended Missing |
-  | ------------------- | ---------------- |
-  | Don't know          | .d               |
-  | Other               | .o               |
-  | Not applicable      | .n               |
-  | Refusal             | .r               |
-  | Skip                | .s               |
-  | Version differences | .v               |
+  | Type of Missing               | SurveyCTO code   | Extended Missing |
+  | ----------------------------- | ---------------- | ---------------- |
+  | Don't know                    | -999             | .d               |
+  | Refusal                       | -888             | .r               |
+  | Not applicable                | -777             | .n               |
+  | Other                         | -666             | .o               |
+  | Skip                          | None (blank)     | .s               |
+  | Version differences           | None (blank)     | .v               |
+  | Not interviewed or not merged | None (no record) | .m               |
 
 Some responses may require the enumerator to switch from the standard missing
-values (for example if a response is restricted to be positive, -99 may not be
+values (for example if a response is restricted to be positive, -999 may not be
 allowed). Other times, enumerators may enter the wrong missing value by mistake,
-such as -999 instead of -99. As part of the code to relabel missing values by
-type, you can include code that searches for these changes. The following code
-replaces multiple values and looks for positive versions of the missing values
-in outliers.
+such as 999 instead of -999. Before recoding, search for positive versions of
+the codes and review them by hand. The following code lists them and then
+recodes the standard codes:
 
 ```stata
-*Assign numerical codes
-local idk       -99 99 999  // numerical code for "Don't Know"
-local rf        -77 77 75   // numerical code for "Refuse"
-local na        -88         // numerical code for "Not Applicable"
-local oth       -66         // numerical code for "Other"
-local skip  -70         // numerical code for  "Skip"
-
-* Replace values for each type of refusal across numerical variables
-qui ds, not(type string)
+*Save the list of numeric variables
+quietly ds, has(type numeric)
 local numvars `r(varlist)'
+
+*List positive versions of the missing codes for manual review
 foreach var of local numvars {
-
-    ** Replace missing values as negative for unlabeled numeric variable above 0
-    if mi("`: value label `var''") { // no labels from SurveyCTO import code
-
-        *Skip if value takes less than 0 values
-        if `var' < 0 continue
-
-        *now check if value has missing
-        qui sum `var' if inlist(`var', 99, 88, 77, 66)
-        if `r(N)' == 0 continue // move to next variable if no values have positive version
-
-        * only change if this is the outlier value conditional on previous being completed
-        foreach val of 99 88 77 66 {
-            di "`var' has `r(N)' cases of `val'"
-            qui sum `var'
-            qui replace `var' = -`val' if `var' == `val' & (`r(max)' == `val' | `r(min)' == `val')
-        }
-        // end foreach val of 99 88 77 66
-
+    foreach val in 999 888 777 666 {
+        quietly count if `var' == `val'
+        if r(N) > 0 di as error "`var' has `r(N)' values of `val'"
     }
-    // end if mi("`: value label `var''")
-
-    ** Relabel based on missing patterns
-    foreach x of local idk {
-        replace `var' = .d if `var' == `x'      // Don't know
-    }
-    // end foreach x of local idk
-    foreach x of local na {
-        replace `var' = .n if `var' == `x'      // N/A
-    }
-    // end foreach x of local na
-    foreach x of local oth {
-        replace `var' = .o if `var' == `x'      // Other
-    }
-    // end foreach x of local oth
-    foreach x of local rf {
-        replace `var' = .r if `var' == `x'      // Refuse
-    }
-    // end foreach x of local rf
-    foreach x of local skip {
-        replace `var' = .s if `var' == `x'      // Skip
-    }
-    // end foreach x of local
 }
-// end foreach var of local numvars
+
+*After reviewing and fixing those values, recode the standard codes
+recode `numvars' (-999 = .d) (-888 = .r) (-777 = .n) (-666 = .o)
+
+*Confirm no codes remain
+foreach var of local numvars {
+    assert !inlist(`var', -999, -888, -777, -666)
+}
 ```
 
 Check outliers and replacements manually, and search for modal responses in
@@ -211,7 +178,7 @@ inverted values are correct. Even better, use of defensive coding such as assert
 or the `pause` command will resolve this. The best solution is often to make
 sure that the data generating process guards against this type of messiness.
 Programming in confirmation questions in the survey ("Did the respondent really
-answer 99 or is this a missing value?") can help accomplish this with more
+answer 999 or is this a missing value?") can help accomplish this with more
 accuracy.
 
 ## Categorical and dummy variables
@@ -343,7 +310,7 @@ This results in a table that looks like this:
   | sky blue           | 1       |
   | ocean blue         | 1       |
   | navy               | 1       |
-  | depends on the day | -66     |
+  | depends on the day | -999    |
   | purple             |         |
 
 The RA would fill out the mapping column based on the allowed values in the
@@ -377,6 +344,7 @@ preserve
   import excel using "${temp}q_oth_mapped.xlsx", first clear
   keep if !mi(Mapping) // only merge on mapped values
   ren Othervalues q_oth_cl // change the file back to q_oth for the merge
+  ren Mapping mapping // Stata variable names are case-sensitive
   tempfile q_oth_mapping
   save `q_oth_mapping'
 
@@ -401,9 +369,9 @@ foreach level of local levels {
 // do this manually
 
 *replace missing values to IPA standard missing values
-replace q = .d if mapping == -66 // don't know
-replace q = .r if mapping == -77 // refusal
-replace q = .n if mapping == -88 // not applicable
+replace q = .d if mapping == -999 // don't know
+replace q = .r if mapping == -888 // refusal
+replace q = .n if mapping == -777 // not applicable
 
 *finally check that everything was captured
 assert q != 99 if _merge == 3 // this assumes 99 == other in the survey AND that the all values were coded
@@ -458,7 +426,7 @@ consistent manner.
 fill skip values */
 unab bus_items : b_prof_s* // save all business profits questions
 foreach var of local bus_items {
-    /* create skip patternm note that `var' == ., not mi(`var')
+    /* create skip pattern. Note that `var' == ., not mi(`var')
     to ensure extended missing values are not overwritten */
     replace `var' = .s if `var' == . & b_prof_yn == 0
 }
@@ -535,10 +503,10 @@ displayed with significant digits for example.
 Numeric variables are stored as byte, int, long, float or double. Float and
 double are the two that can hold non-integer numbers (decimals) and are the most
 common. More details on how numerical formats may affect datasets is available
-in
-[this](https://povertyaction.github.io/guides/cleaning/06%20Coding%20in%20Stata/02%20Numerical%20Formats/)
-guide article. Numerical and string formats can be changed using the `recast`
-command, or by specifying a storage format using the `generate` command.
+in the [numerical formats](/software/stata/coding-stata.qmd#numerical-formats)
+section of the Stata coding guide. Numerical and string formats can be changed
+using the `recast` command, or by specifying a storage format using the
+`generate` command.
 
 String variables storage types are identified by their character length (`str4`
 has 4 characters, `str7` has 7 characters, etc.,). Variables are stored as
@@ -611,11 +579,11 @@ foreach var of local date_vars {
         Note: This could also standardize formats using
         the following code:
 
-        if regexm("`: format `v''", "%tc") {
-             replace `v' = cofd(`v')
-             format `v' %tc_CCYY_NN_DD
+        if regexm("`: format `var''", "%td") {
+             replace `var' = cofd(`var')
+             format `var' %tcCCYY_NN_DD__HH:MM:SS
         }
-        else if regexm("`: format `var'', "%t") continue
+        else if regexm("`: format `var''", "%t") continue
     */
     if regexm("`: format `var''", "%t") continue
 
@@ -674,7 +642,7 @@ that make up projects often contain a number of mistakes. These mistakes are a
 natural part of any large project. Instead of focusing on having mistake-free
 code in all cases, it's often more effective to write code that tests for if the
 data matches expectations. This approach does not substitute for code review and
-being careful, but
+being careful, but it catches many mistakes that review misses.
 
 Commands like `assert` in Stata and `stopifnot()` in R allow the programmer to
 break the code if some logic test is not met. Logic tests check if the values
@@ -706,7 +674,7 @@ age below 18.
 We can check that this is the case in Stata:
 
 ```stata
-assert age >= 18 & !mi(age) // . is considered infinitely large by Stata, so > 18 captures missing values as well.
+assert age >= 18 & !mi(age) // Stata treats missing as larger than any number, so age >= 18 alone would pass missing values
 ```
 
 Building these tests into your data flow should be a natural test that you work
