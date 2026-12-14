@@ -585,14 +585,9 @@ foreach var in `select_mult' {
     split `var', generate(`var'_) destring
 }
 
-*Re-code missing values in the now-numeric variables
+*Re-code IPA standard missing codes in the now-numeric variables
 qui ds _all, has(type numeric)
-foreach var in `r(varlist)' {
-    replace `var'=.o if `var'==-777
-    replace `var'=.d if `var'==-888
-    replace `var'=.r if `var'==-999
-    replace `var'=.v if `var'==-444
-}
+recode `r(varlist)' (-999 = .d) (-888 = .r) (-777 = .n) (-666 = .o) (-444 = .v)
 ```
 
 ## Unique identifiers

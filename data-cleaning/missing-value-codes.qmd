@@ -1,0 +1,238 @@
+---
+title: "Missing Value Codes"
+abstract: >-
+  IPA standard codes for missing values in SurveyCTO forms and their equivalents
+  in Stata, R, and Python. Covers how to program the codes in XLSForms, how to
+  avoid clashes with real answers, and how to recode them during data cleaning.
+
+authors-ipa:
+  - "[Niall Keleher](https://poverty-action.org/people/niall-keleher)"
+contributors:
+  - "[Ishmail Azindoo Baako](https://poverty-action.org/people/ishmail-azindoo-baako)"
+categories:
+  - reference
+keywords:
+  - "missing values"
+  - "missing value codes"
+  - "SurveyCTO"
+  - "XLSForm"
+  - "extended missing values"
+  - "data cleaning"
+  - "reference"
+license:
+  text: "CC BY-SA"
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+---
+
+::: {.callout-tip appearance="simple"}
+## Key Takeaways
+
+- Use -999, -888, -777, and -666 for "don't know", "refused", "not applicable",
+  and "other, specify" in every SurveyCTO form.
+- Recode these values to labeled missing values in the first cleaning step. They
+  must never reach analysis as numbers.
+- Every missing value in a clean dataset should have a reason. A plain `.` in
+  Stata should mean "missing for a reason nobody has explained yet."
+:::
+
+A blank value in a dataset can mean many things. The respondent may not know the
+answer, may refuse to answer, or may never have been asked because of skip
+logic. Analysts need to tell these cases apart. Standard codes make this
+possible across projects, survey rounds, and teams.
+
+SurveyCTO does not support labeled missing values such as Stata's `.d`. Forms
+must store a number instead. IPA's Global Research and Data Support (GRDS) team
+recommends the codes on this page for all IPA surveys.
+
+## IPA standard codes
+
+  | Meaning                        | SurveyCTO code   | Stata | R (`haven`)       | Python (pandas)                   |
+  | -----------------------------  | ---------------- | ----- | ----------------- | --------------------------------  |
+  | Don't know                     | -999             | `.d`  | `tagged_na("d")`  | `NaN` + status `"dont_know"`      |
+  | Refused to answer              | -888             | `.r`  | `tagged_na("r")`  | `NaN` + status `"refused"`        |
+  | Not applicable                 | -777             | `.n`  | `tagged_na("n")`  | `NaN` + status `"not_applicable"` |
+  | Other, specify                 | -666             | `.o`  | `tagged_na("o")`  | `NaN` + status `"other"`          |
+  | Skipped by survey logic        | None (blank)     | `.s`  | `tagged_na("s")`  | `NaN` + status `"skip"`           |
+  | Not asked in this form version | None (blank)     | `.v`  | `tagged_na("v")`  | `NaN` + status `"version"`        |
+  | Not interviewed or not merged  | None (no record) | `.m`  | `tagged_na("m")`  | `NaN` + status `"not_merged"`     |
+
+The first four codes are entered in the form. The last three have no SurveyCTO
+code: SurveyCTO leaves skipped fields blank, and a respondent who was not
+interviewed has no submission at all. Assign these during cleaning, using the
+survey instrument to decide which blanks are skips. See [Skip
+Logic](/data-cleaning/variable-management.qmd#skip-logic).
+
+### Why these values
+
+- **Negative.** Most quantities, such as age, counts, and prices, cannot be
+  negative. A negative value is easy to spot and easy to restrict.
+- **Three digits.** A respondent might own 99 goats. Owning -999 goats is not
+  possible.
+- **Same everywhere.** When every form uses the same codes, cleaning code, data
+  quality checks, and analysis code can be reused without changes.
+
+### Other software
+
+- **Stata** has 27 numeric missing values: `.` and `.a` to `.z`. All are
+  excluded from calculations, and each can carry a value label.
+- **R** has one `NA`. The `haven` package adds "tagged" `NA`s that work like
+  Stata's extended missing values. `haven::read_dta()` reads Stata's extended
+  missing values, such as `.d` and `.r`, as tagged `NA`s. Use `na_tag()` to see
+  the reason.
+- **Python (pandas)** has one missing value (`NaN` or `pd.NA`) and nothing like
+  extended missing values. Keep the reason in a separate status column, as shown
+  below.
+- **String variables** cannot hold extended missing values in any of these
+  tools. Keep the reason as text or in a separate variable.
+
+## Programming the codes in SurveyCTO
+
+### Multiple-choice fields
+
+Add the codes to the choice list on the `choices` sheet. Use the same values in
+every list.
+
+  | list_name | value | label             |
+  | --------- | ----- | ----------------- |
+  | yesno     | 1     | Yes               |
+  | yesno     | 0     | No                |
+  | yesno     | -999  | Don't know        |
+  | yesno     | -888  | Refused to answer |
+
+### Numeric fields
+
+An `integer` or `decimal` field with a range constraint will also reject the
+missing codes. Write the constraint so that it accepts the valid range *or* one
+of the codes, and nothing else:
+
+  | type    | name | label                | constraint                                          | constraint message                                       |
+  | ------- | ---- | -------------------- | --------------------------------------------------- | -------------------------------------------------------- |
+  | integer | age  | How old are you?     | `(. >= 0 and . <= 120) or . = -999 or . = -888`     | Enter 0--120, or -999 (don't know) or -888 (refused).    |
+
+This rejects typing mistakes such as `-5` while still allowing the codes.
+
+### When a real answer could equal a code
+
+Some answers can be negative or large, such as business profits, debts, or
+account balances. A respondent's real answer could then match a code. For these
+questions, ask first whether the respondent can answer:
+
+  | type                  | name       | label                                          | relevance             |
+  | --------------------- | ---------- | ----------------------------------------       | --------------------- |
+  | select_one can_answer | profit_ok  | Can the respondent report last month's profit? |                       |
+  | decimal               | profit     | What was the profit last month?                | `${profit_ok} = 1`    |
+
+Here the `can_answer` list holds 1 = "Yes", -999 = "Don't know", and -888 =
+"Refused to answer". The numeric field never needs to accept a code, so its
+constraint can allow any value. If a separate question is too costly, add a
+confirmation note that appears when the entered value equals a code.
+
+### Checking forms
+
+IPA is developing a Python tool that checks XLSForms against IPA standards and
+for common programming mistakes. A check for these missing value codes is
+planned. Contact [GRDS](/teams/grds/support.qmd) for details.
+
+<!-- TODO: confirm tool name, availability, and link with Daniel before publishing. -->
+
+During [bench testing](/data-quality/bench-testing.qmd), enter each code in each
+numeric field to confirm that constraints accept it.
+
+## Recoding in data cleaning
+
+Recode the codes immediately after import, before any other cleaning. Recode to
+labeled missing values, not to a plain missing value: `recode x (-999 = .)`
+discards the reason the value is missing.
+
+### Stata
+
+```stata
+* Recode IPA standard missing codes in all numeric variables
+quietly ds, has(type numeric)
+local numvars `r(varlist)'
+recode `numvars' (-999 = .d) (-888 = .r) (-777 = .n) (-666 = .o)
+
+* Confirm no codes remain
+foreach var of local numvars {
+    assert !inlist(`var', -999, -888, -777, -666)
+}
+
+* Label the extended missing values in an existing value label
+label define yesno .d "Don't know" .r "Refused" .n "Not applicable", modify
+```
+
+### R
+
+```r
+library(dplyr)
+library(haven)
+
+missing_codes <- c(d = -999, r = -888, n = -777, o = -666)
+
+recode_missing <- function(x) {
+  if (is.integer(x)) {
+    x <- as.double(x)
+  } # tagged NAs exist only for doubles
+  for (tag in names(missing_codes)) {
+    x[x %in% missing_codes[[tag]]] <- tagged_na(tag)
+  }
+  x
+}
+
+df <- df |> mutate(across(where(is.numeric), recode_missing))
+
+# See the reason for each missing value
+table(na_tag(df$age), useNA = "ifany")
+```
+
+### Python
+
+```python
+import pandas as pd
+
+MISSING_CODES = {
+    -999: "dont_know",
+    -888: "refused",
+    -777: "not_applicable",
+    -666: "other",
+}
+
+for col in df.select_dtypes("number").columns:
+    is_code = df[col].isin(list(MISSING_CODES))
+    if is_code.any():
+        df[f"{col}_status"] = df[col].map(MISSING_CODES)
+        df[col] = df[col].mask(is_code)
+```
+
+The `_status` column keeps the reason for each missing value. Values that were
+not codes have an empty status.
+
+## Older or non-standard codes
+
+Older IPA forms, and forms from partners, may use other values such as -99, -98,
+99, or 999. Before recoding:
+
+- Read the survey instrument and the choices sheet to find the codes each form
+  used.
+- Check every survey round and form version separately. Codes sometimes change
+  between versions.
+- Look for positive versions of the codes, such as 999, which can appear when a
+  field does not accept negatives. Review these by hand: a real answer can also
+  be 999.
+
+[Variable
+Management](/data-cleaning/variable-management.qmd#handling-missing-values) has
+example code for finding these values.
+
+## Related resources
+
+- [Variable Management](/data-cleaning/variable-management.qmd): handling
+  missing values, skip logic, and "specify" variables during cleaning
+- [Raw Data Management](/data-cleaning/raw-data-management.qmd): importing
+  SurveyCTO data
+- [Bench Testing](/data-quality/bench-testing.qmd): testing forms before
+  fieldwork
+- [Data Management System for Stata](/data-quality/how-to-dms-stata.qmd):
+  configuring missing codes for high-frequency checks
+- [DataSure](/data-quality/datasure/how-to-datasure.qmd): configuring missing
+  codes for data quality checks
