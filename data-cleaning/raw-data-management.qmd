@@ -688,6 +688,25 @@ numeric variable and subsequently rounded by `compress` or `destring`.
 Alternatively, keep ID values at the minimum length needed, as it is not
 necessary to have an ID value over 17 digits.
 
+Short identifiers can also change at import. If the source system uses `001` and
+`1` for different sites, reading the field as a number turns both into `1`.
+Import the ID column as text in each file you plan to merge. Compare the
+imported values with the original export before resolving duplicate IDs. After
+conversion, the numeric value alone cannot tell you which ID to restore.
+
+To see this in R, download the [three-row example
+CSV](https://spreadsheettoapp.ai/examples/csv-identifier-check.csv). Both reads
+import three rows. The first read leaves two distinct site IDs, and the second
+keeps all three.
+
+```r
+inferred <- read.csv("csv-identifier-check.csv")
+preserved <- read.csv("csv-identifier-check.csv",
+                      colClasses = c(ExternalID = "character"))
+length(unique(inferred$ExternalID))  # 2
+length(unique(preserved$ExternalID)) # 3
+```
+
 ## De-identifying data
 
 Personally Identifiable Information -- also known as PII -- is any datapoint or
