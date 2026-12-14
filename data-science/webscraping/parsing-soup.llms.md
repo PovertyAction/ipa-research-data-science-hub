@@ -8,7 +8,7 @@ Learn to parse HTML content using gazpacho’s Soup class. Find elements by tags
 
 Last Modified
 
-- November 23, 2026
+- December 14, 2026
 
 License
 

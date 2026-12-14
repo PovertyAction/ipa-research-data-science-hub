@@ -8,7 +8,7 @@ Learnthe fundamentals of HTTP requests using gazpacho.get(). Learn to fetch web 
 
 Last Modified
 
-- November 23, 2026
+- December 14, 2026
 
 License
 

@@ -8,7 +8,7 @@ Learn the fundamentals of gazpacho, a simple Python library for web scraping. In
 
 Last Modified
 
-- November 23, 2026
+- December 14, 2026
 
 License
 
